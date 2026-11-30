@@ -1,0 +1,78 @@
+{
+  "name": "@tinyhumans/portal",
+  "version": "0.2.0",
+  "description": "Infrastructure for AI agents: a wallet-funded Portal account over x402, and every TinyHumans capability through one catalog, as an SDK, a CLI and an MCP server.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tinyhumansai/portal.git"
+  },
+  "homepage": "https://github.com/tinyhumansai/portal#readme",
+  "bugs": "https://github.com/tinyhumansai/portal/issues",
+  "keywords": [
+    "portal",
+    "tinyhumans",
+    "agents",
+    "x402",
+    "usdc",
+    "mcp",
+    "cli",
+    "sdk"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "bin": {
+    "portal": "dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./catalog.json": "./api/portal.catalog.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "api/portal.catalog.json",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "catalog": "node scripts/sync-catalog.mjs",
+    "catalog:check": "node scripts/sync-catalog.mjs --check",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run catalog:check",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@solana/kit": "^8.6.0",
+    "@x402/core": "~2.32.0",
+    "@x402/evm": "~2.32.0",
+    "@x402/fetch": "~2.32.0",
+    "@x402/svm": "~2.32.0",
+    "commander": "^14.0.3",
+    "viem": "^2.58.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^20.19.0",
+    "eslint": "^9.39.0",
+    "tsup": "^8.5.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^4.1.12"
+  }
+}
