@@ -26,7 +26,11 @@ import { LineTransport } from "./transport.js";
 const ToolsCallRequest = z.object({ method: z.literal("tools/call"), params: z.unknown() });
 
 /** Build an MCP server over a tool context. */
+// The low-level `Server` is deliberate: the high-level `McpServer` answers an
+// unknown tool with a tool result, where the specification requires -32602.
+// eslint-disable-next-line @typescript-eslint/no-deprecated
 export function createServer(context: ToolContext): Server {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
   const server = new Server(
     { name: "portal", version: VERSION },
     { capabilities: { tools: { listChanged: false } }, instructions: instructions(context) },

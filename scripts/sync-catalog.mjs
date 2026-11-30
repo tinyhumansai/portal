@@ -182,7 +182,7 @@ function describe(spec, method, path, operation) {
     alias: ALIASES[route] ?? null,
     summary: summaryFor(route, operation),
     params: collectParams(spec, path, operation, route, multipartField),
-    bodyKind: multipartField ? "Multipart" : hasBody(method, operation, route) ? "Json" : "None",
+    bodyKind: multipartField ? "Multipart" : hasBody(method, operation) ? "Json" : "None",
     envelope: path.startsWith("/openai/") ? "Raw" : "Unwrap",
     response: BINARY_ROUTES.has(route) ? "Binary" : "Json",
     auth: PUBLIC_ROUTES.has(route) ? "Public" : "Required",
@@ -195,7 +195,7 @@ function summaryFor(route, operation) {
   return SUPPLEMENTAL_BODIES[route] ?? `${route} (undocumented public route)`;
 }
 
-function hasBody(method, operation, route) {
+function hasBody(method, operation) {
   if (method === "GET" || method === "DELETE") return false;
   if (operation?.requestBody) return true;
   return method !== "GET";
@@ -317,7 +317,7 @@ function collectParams(spec, path, operation, route, multipartField) {
         description: describeSchema(property, property.description),
       });
     }
-  } else if (!multipartField && hasBody(routeMethod(route), operation, route)) {
+  } else if (!multipartField && hasBody(routeMethod(route), operation)) {
     params.push({
       name: "body",
       wire: "body",

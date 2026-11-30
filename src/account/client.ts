@@ -234,7 +234,7 @@ export class AccountClient {
     const header = response.headers.get("PAYMENT-RESPONSE") ?? response.headers.get("X-PAYMENT-RESPONSE");
     if (header !== null) {
       try {
-        settlement = decodePaymentResponseHeader(header) as PaymentSettlement;
+        settlement = decodePaymentResponseHeader(header);
       } catch {
         settlement = undefined;
       }
@@ -242,7 +242,7 @@ export class AccountClient {
     const body = decode(await response.text());
     if (response.status === 402) {
       const reason = typeof (body as { error?: unknown } | null)?.error === "string" ? (body as { error: string }).error : "payment required";
-      throw new PaymentRequiredError(settlement?.errorReason ?? reason, settlement as Settlement | undefined);
+      throw new PaymentRequiredError(settlement?.errorReason ?? reason, settlement);
     }
     if (!response.ok) {
       const error = apiError(response.status, body, response.headers.get("retry-after"));

@@ -66,7 +66,7 @@ export function example(capability: Capability): string {
 
 /** A JSON value as the CLI prints it. */
 export function json(value: unknown): string {
-  return JSON.stringify(value, null, 2) ?? "null";
+  return JSON.stringify(value ?? null, null, 2);
 }
 
 /** `portal whoami`. */
