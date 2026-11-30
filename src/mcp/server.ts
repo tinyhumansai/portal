@@ -25,9 +25,10 @@ import { LineTransport } from "./transport.js";
 /** `tools/call`, accepted as-is so the SDK's own validation can answer `-32602`. */
 const ToolsCallRequest = z.object({ method: z.literal("tools/call"), params: z.unknown() });
 
-/** Build an MCP server over a tool context. */
 // The low-level `Server` is deliberate: the high-level `McpServer` answers an
 // unknown tool with a tool result, where the specification requires -32602.
+
+/** Build an MCP server over a tool context. */
 // eslint-disable-next-line @typescript-eslint/no-deprecated
 export function createServer(context: ToolContext): Server {
   // eslint-disable-next-line @typescript-eslint/no-deprecated

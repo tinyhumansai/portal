@@ -32,7 +32,6 @@ import {
   PortalError,
   TransportError,
   apiError,
-  type Settlement,
 } from "../errors.js";
 import { VERSION } from "../version.js";
 import { formatUsd, toMicros, toMoney } from "./money.js";
