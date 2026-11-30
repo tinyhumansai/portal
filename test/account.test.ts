@@ -160,18 +160,16 @@ describe("deposits over x402", () => {
   });
 
   it("keeps the settlement on an error returned after settling", async () => {
-    fake.on("POST /api/deposits", (hit, response) => {
-      if (hit.headers["payment-signature"] === undefined) {
-        // Defer to the real 402 flow for the first request.
-        return fake.routes.get("POST /api/server-deposit")?.(hit, response);
-      }
+    const original = fake.routes.get("POST /api/deposits");
+    fake.on("POST /api/deposits", async (hit, response) => {
+      if (hit.headers["payment-signature"] === undefined) return original?.(hit, response);
+      json(response, 503, { error: { code: "credit_pending", message: "settled; crediting soon" } }, {
+        "PAYMENT-RESPONSE": Buffer.from(
+          JSON.stringify({ success: true, transaction: "0xabc", network: "eip155:8453", payer: "0xp" }),
+        ).toString("base64"),
+      });
       return undefined;
     });
-    fake.on("POST /api/deposits", (_hit, response) =>
-      json(response, 503, { error: { code: "credit_pending", message: "settled; crediting soon" } }, {
-        "PAYMENT-RESPONSE": Buffer.from(JSON.stringify({ success: true, transaction: "0xabc", network: "eip155:8453", payer: "0xp" })).toString("base64"),
-      }),
-    );
     const error = await signedIn()
       .deposit(5_000_000, { wallet: evmWallet(generatePrivateKey()) })
       .catch((caught: unknown) => caught);
@@ -179,15 +177,10 @@ describe("deposits over x402", () => {
     expect((error as CreditPendingError).settlement).toMatchObject({ transaction: "0xabc" });
   });
 
-  it("reports a payment the API did not accept as PaymentRequiredError", async () => {
-    fake.on("POST /api/deposits", (hit, response) => {
-      if (hit.headers["payment-signature"] === undefined) {
-        fake.routes.get("POST /api/server-deposit");
-      }
-      json(response, 402, { error: "insufficient_funds" });
-    });
-    // A 402 without PAYMENT-REQUIRED cannot even be paid: the library refuses to parse it.
+  it("refuses a 402 that carries no payment requirements, paying nothing", async () => {
+    fake.on("POST /api/deposits", (_hit, response) => json(response, 402, { error: "Payment required" }));
     await expect(signedIn().deposit(5_000_000, { wallet: evmWallet(generatePrivateKey()) })).rejects.toThrow(PaymentError);
+    expect(paymentHeaders()).toEqual([]);
   });
 
   it("pays the server deposit at exactly the configured amount", async () => {
