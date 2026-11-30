@@ -10,8 +10,8 @@
 // Three things are generated and committed:
 //
 //   api/tinyhumans.openapi.json  the pinned public contract snapshot
-//   src/catalog/generated.rs     the `CAPABILITIES` table the crate compiles in
-//   api/portal.catalog.json      the same table as JSON, for non-Rust readers
+//   src/catalog/generated.ts     the `CAPABILITIES` table the package ships
+//   api/portal.catalog.json      the same table as a JSON manifest
 //
 // The snapshot is what makes CI hermetic: `--check` compares the generated
 // files against a committed contract rather than against whatever the backend
@@ -19,11 +19,11 @@
 // request red. Refreshing it is a deliberate act — `--fetch`, in its own
 // commit, with the catalog diff visible for review.
 //
-// The route set is intersected with the vendored SDK's public-route allowlist,
-// so Portal can never expose a route the SDK itself refuses to send. Editorial
-// metadata (groups, providers, short ids) lives in `curation.mjs`.
+// The route set is intersected with the committed public-route allowlist in
+// `api/public-routes.json`, so Portal can never expose an administrative route
+// or a webhook receiver. Editorial metadata (groups, providers, short ids)
+// lives in `curation.mjs`.
 
-import { spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import process from "node:process";
@@ -41,8 +41,8 @@ import {
 
 const SPEC_URL = "https://api.tinyhumans.ai/swagger.json";
 const SPEC_PATH = resolve("api/tinyhumans.openapi.json");
-const SDK_ROUTES_PATH = resolve("vendor/sdk/src/generated_public_routes.rs");
-const RUST_PATH = resolve("src/catalog/generated.rs");
+const ROUTES_PATH = resolve("api/public-routes.json");
+const TS_PATH = resolve("src/catalog/generated.ts");
 const JSON_PATH = resolve("api/portal.catalog.json");
 const HTTP_METHODS = new Set(["delete", "get", "patch", "post", "put"]);
 
@@ -59,9 +59,9 @@ main().catch((error) => {
 
 async function main() {
   const spec = await loadSpec();
-  const allowed = await readSdkRoutes();
-  const capabilities = buildCapabilities(spec, allowed);
-  await emit(RUST_PATH, await rustfmt(renderRust(capabilities)));
+  const routes = await readRoutes();
+  const capabilities = buildCapabilities(spec, routes.allowed);
+  await emit(TS_PATH, renderTs(capabilities, routes));
   await emit(JSON_PATH, `${JSON.stringify(toManifest(spec, capabilities), null, 2)}\n`);
   console.log(
     `sync-catalog: ${capabilities.length} capabilities across ${
@@ -111,27 +111,26 @@ function validateSpec(spec) {
   return spec;
 }
 
-// The SDK's allowlist is the source of truth for what may be called at all.
-async function readSdkRoutes() {
-  const source = await readFile(SDK_ROUTES_PATH, "utf8");
-  const section = (name) => {
-    const start = source.indexOf(`${name}: &[(&str, &str)] = &[`);
-    if (start === -1) {
-      throw new Error(`${name} not found in ${SDK_ROUTES_PATH}`);
+// The allowlist is the source of truth for what may be called at all.
+async function readRoutes() {
+  const document = JSON.parse(await readFile(ROUTES_PATH, "utf8"));
+  const routeList = (name) => {
+    const list = document[name];
+    if (!Array.isArray(list) || list.some((route) => typeof route !== "string" || !/^[A-Z]+ \//.test(route))) {
+      throw new Error(`${ROUTES_PATH}: ${name} must be an array of "METHOD /path" strings`);
     }
-    const end = source.indexOf("];", start);
-    const routes = new Set();
-    for (const match of source.slice(start, end).matchAll(/\("([A-Z]+)", "([^"]+)"\)/g)) {
-      routes.add(`${match[1]} ${match[2]}`);
-    }
-    return routes;
+    return list;
   };
-  const publicRoutes = section("PUBLIC_ROUTES");
-  for (const route of section("UNEXPOSED_ROUTES")) {
+  const unexposed = routeList("unexposed");
+  const publicRoutes = new Set(routeList("public"));
+  for (const route of unexposed) {
     publicRoutes.delete(route);
   }
   // Inbound webhook receivers are the backend calling us, not us calling it.
-  return new Set([...publicRoutes].filter((route) => !route.includes(" /webhooks/") || route.includes("/webhooks/core")));
+  const allowed = new Set(
+    [...publicRoutes].filter((route) => !route.includes(" /webhooks/") || route.includes("/webhooks/core")),
+  );
+  return { allowed, publicRoutes: [...publicRoutes].sort(), unexposed: [...unexposed].sort() };
 }
 
 function buildCapabilities(spec, allowed) {
@@ -394,68 +393,49 @@ function snake(value) {
     .toLowerCase();
 }
 
-function rust(value) {
-  return JSON.stringify(value);
-}
-
-function renderRust(capabilities) {
-  const lines = [
+function renderTs(capabilities, routes) {
+  const table = capabilities.map((capability) => ({
+    id: capability.id,
+    aliases: capability.aliases,
+    category: capability.category,
+    group: capability.group,
+    provider: capability.provider,
+    summary: capability.summary,
+    method: capability.method,
+    path: capability.path,
+    params: capability.params.map((param) => ({
+      name: param.name,
+      wire_name: param.wire,
+      location: param.location.toLowerCase(),
+      kind: param.kind.toLowerCase(),
+      required: param.required,
+      description: param.description,
+    })),
+    body: capability.bodyKind.toLowerCase(),
+    envelope: capability.envelope.toLowerCase(),
+    response: capability.response.toLowerCase(),
+    auth: capability.auth.toLowerCase(),
+  }));
+  return [
     "// Generated by scripts/sync-catalog.mjs. Do not edit.",
-    "//! The capability table, derived from the deployed backend contract.",
-    "//!",
-    "//! Regenerate with `node scripts/sync-catalog.mjs`; CI runs the same script",
-    "//! with `--check` so a drifted table fails the build instead of the caller.",
+    "//",
+    "// The capability table, derived from the committed backend contract",
+    "// (api/tinyhumans.openapi.json) and the public-route allowlist",
+    "// (api/public-routes.json). Regenerate with `pnpm catalog`; CI runs the same",
+    "// script with `--check`, so a drifted table fails the build.",
     "",
-    "use super::types::{Auth, BodyKind, Capability, Category, Envelope, Method, Param, ParamIn, ParamKind, ResponseKind};",
+    'import type { Capability, RouteTemplate } from "./types.js";',
     "",
-    "/// Every capability Portal can invoke, sorted by identifier.",
-    "pub(crate) const CAPABILITIES: &[Capability] = &[",
-  ];
-  for (const capability of capabilities) {
-    lines.push("    Capability {");
-    lines.push(`        id: ${rust(capability.id)},`);
-    lines.push(
-      capability.aliases.length === 0
-        ? "        aliases: &[],"
-        : `        aliases: &[${capability.aliases.map(rust).join(", ")}],`,
-    );
-    lines.push(`        category: Category::${pascal(capability.category)},`);
-    lines.push(`        group: ${rust(capability.group)},`);
-    lines.push(`        provider: ${rust(capability.provider)},`);
-    lines.push(`        summary: ${rust(capability.summary)},`);
-    lines.push(`        method: Method::${pascal(capability.method.toLowerCase())},`);
-    lines.push(`        path: ${rust(capability.path)},`);
-    if (capability.params.length === 0) {
-      lines.push("        params: &[],");
-    } else {
-      lines.push("        params: &[");
-      for (const param of capability.params) {
-        lines.push("            Param {");
-        lines.push(`                name: ${rust(param.name)},`);
-        lines.push(`                wire_name: ${rust(param.wire)},`);
-        lines.push(`                location: ParamIn::${param.location},`);
-        lines.push(`                kind: ParamKind::${param.kind},`);
-        lines.push(`                required: ${param.required},`);
-        lines.push(`                description: ${rust(param.description)},`);
-        lines.push("            },");
-      }
-      lines.push("        ],");
-    }
-    lines.push(`        body: BodyKind::${capability.bodyKind},`);
-    lines.push(`        envelope: Envelope::${capability.envelope},`);
-    lines.push(`        response: ResponseKind::${capability.response},`);
-    lines.push(`        auth: Auth::${capability.auth},`);
-    lines.push("    },");
-  }
-  lines.push("];", "");
-  return lines.join("\n");
-}
-
-function pascal(value) {
-  return value
-    .split(/[_-]/)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("");
+    "/** Every capability Portal can invoke, sorted by identifier. */",
+    `export const CAPABILITIES: readonly Capability[] = ${JSON.stringify(table, null, 2)};`,
+    "",
+    "/** Every public route the backend exposes, including ones the catalog does not model. */",
+    `export const PUBLIC_ROUTES: readonly RouteTemplate[] = ${JSON.stringify(routes.publicRoutes, null, 2)};`,
+    "",
+    "/** Administrative routes and webhook receivers that are never sent, not even by `raw`. */",
+    `export const UNEXPOSED_ROUTES: readonly RouteTemplate[] = ${JSON.stringify(routes.unexposed, null, 2)};`,
+    "",
+  ].join("\n");
 }
 
 function toManifest(spec, capabilities) {
@@ -490,29 +470,6 @@ function toManifest(spec, capabilities) {
       })),
     })),
   };
-}
-
-// The generated Rust is formatted here rather than by a follow-up `cargo fmt`,
-// so `--check` compares against exactly what lands on disk and the two checks
-// cannot disagree.
-function rustfmt(source) {
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn("rustfmt", ["--edition", "2024", "--emit", "stdout", "--quiet"]);
-    let out = "";
-    let err = "";
-    child.stdout.on("data", (chunk) => {
-      out += chunk;
-    });
-    child.stderr.on("data", (chunk) => {
-      err += chunk;
-    });
-    child.on("error", (error) => reject(new Error(`rustfmt could not be run: ${error.message}`)));
-    child.on("close", (code) => {
-      if (code === 0) resolvePromise(out);
-      else reject(new Error(`rustfmt exited with ${code}: ${err.trim()}`));
-    });
-    child.stdin.end(source);
-  });
 }
 
 async function emit(path, contents) {
