@@ -2,16 +2,14 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(cargo fmt:*)",
-      "Bash(cargo clippy:*)",
-      "Bash(cargo build:*)",
-      "Bash(cargo check:*)",
-      "Bash(cargo test:*)",
-      "Bash(cargo doc:*)",
-      "Bash(cargo run --example:*)",
-      "Bash(cargo tree:*)",
-      "Bash(cargo metadata:*)",
-      "Bash(cargo deny check:*)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm lint:*)",
+      "Bash(pnpm typecheck:*)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm pack:*)",
+      "Bash(pnpm vitest:*)",
+      "Bash(pnpm catalog:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
@@ -21,17 +19,20 @@
       "Bash(gh pr diff:*)",
       "Bash(gh pr checks:*)",
       "Bash(gh run view:*)",
-      "Bash(cargo run --bin portal -- catalog:*)",
-      "Bash(cargo run --bin portal -- search:*)",
-      "Bash(cargo run --bin portal -- describe:*)",
-      "Bash(cargo run --bin portal -- skill:*)",
+      "Bash(node dist/cli.js catalog:*)",
+      "Bash(node dist/cli.js search:*)",
+      "Bash(node dist/cli.js describe:*)",
+      "Bash(node dist/cli.js skill:*)",
       "Bash(node scripts/sync-catalog.mjs:*)"
     ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.local)",
-      "Bash(cargo publish:*)",
-      "Bash(git push --force:*)"
+      "Bash(npm publish:*)",
+      "Bash(pnpm publish:*)",
+      "Bash(git push --force:*)",
+      "Bash(portal deposit:*)",
+      "Bash(portal server-deposit:*)"
     ]
   }
 }
