@@ -276,12 +276,10 @@ export function unwrapEnvelope(body: unknown): unknown {
   if (success === true) return "data" in rest ? rest.data : rest;
   if (success === false) {
     const reason = typeof rest.error === "string" ? rest.error : typeof rest.message === "string" ? rest.message : "request unsuccessful";
-    return Promise.reject(
-      new BackendError(`backend reported failure: ${reason}`, {
-        body,
-        ...(typeof rest.errorCode === "string" ? { errorCode: rest.errorCode } : {}),
-      }),
-    );
+    throw new BackendError(`backend reported failure: ${reason}`, {
+      body,
+      ...(typeof rest.errorCode === "string" ? { errorCode: rest.errorCode } : {}),
+    });
   }
   return body;
 }
