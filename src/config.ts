@@ -48,7 +48,9 @@ export function trimOrigin(url: string): string {
 }
 
 /** Build settings, trimming the origin and treating blank credentials as absent. */
-export function settings(options: { baseUrl?: string; apiKey?: string; token?: string } = {}): Settings {
+export function settings(
+  options: { baseUrl?: string | undefined; apiKey?: string | undefined; token?: string | undefined } = {},
+): Settings {
   return {
     baseUrl: trimOrigin(clean(options.baseUrl) ?? DEFAULT_BASE_URL),
     apiKey: clean(options.apiKey),
