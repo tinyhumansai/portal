@@ -48,6 +48,11 @@ export class McpHarness {
     return response;
   }
 
+  /** Write raw bytes, without a trailing newline. */
+  write(text: string): void {
+    this.input.write(text);
+  }
+
   waitFor(id: string | number | null): Promise<Response> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`no response to ${JSON.stringify(id)}`)), 5_000);

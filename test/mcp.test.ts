@@ -79,12 +79,14 @@ describe("JSON-RPC framing", () => {
     expect(response.error?.code).toBe(INVALID_REQUEST);
   });
 
-  it("accepts string ids and lines split across chunks", async () => {
+  it("accepts string ids, lines split across chunks, several lines in one chunk, and blank lines", async () => {
     const server = start();
-    const line = JSON.stringify({ jsonrpc: "2.0", id: "s-1", method: "ping" });
-    const response = server.waitFor("s-1");
-    await server.raw(line.slice(0, 10), "never").catch(() => undefined).then(() => undefined);
-    expect((await response).result).toEqual({});
+    const first = JSON.stringify({ jsonrpc: "2.0", id: "s-1", method: "ping" });
+    const second = JSON.stringify({ jsonrpc: "2.0", id: "s-2", method: "ping" });
+    const responses = Promise.all([server.waitFor("s-1"), server.waitFor("s-2")]);
+    server.write(first.slice(0, 10));
+    server.write(`${first.slice(10)}\r\n\n${second}\n`);
+    expect((await responses).map((response) => response.result)).toEqual([{}, {}]);
   });
 
   it("validates envelopes", () => {
