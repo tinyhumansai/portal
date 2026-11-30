@@ -22,7 +22,7 @@
 import { writeFile } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
 import type { Readable, Writable } from "node:stream";
-import { Command, CommanderError, Option } from "commander";
+import { Command, CommanderError, InvalidArgumentError as InvalidOptionValue, Option } from "commander";
 import { CatalogClient } from "../capabilities.js";
 import * as catalog from "../catalog/index.js";
 import { METHODS, type Capability, type Method } from "../catalog/types.js";
@@ -378,16 +378,10 @@ function collect(value: string, previous: string[]): string[] {
 function positiveInteger(value: string): number {
   const parsed = Number(value);
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(parsed) || parsed < 1) {
-    throw new CommanderInvalidArgument("must be a positive whole number");
+    // Commander reports its own error type as a usage error.
+    throw new InvalidOptionValue("must be a positive whole number");
   }
   return parsed;
-}
-
-/** Commander's own error for a bad option value, so it is reported as a usage error. */
-class CommanderInvalidArgument extends CommanderError {
-  constructor(message: string) {
-    super(1, "commander.invalidArgument", message);
-  }
 }
 
 /** Look up a capability, or fail with the closest matches attached. */
