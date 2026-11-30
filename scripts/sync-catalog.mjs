@@ -443,7 +443,7 @@ function toManifest(spec, capabilities) {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     name: "portal-capabilities",
     description:
-      "Every backend capability Portal exposes, derived from the deployed TinyHumans OpenAPI contract and the vendored SDK's public-route allowlist.",
+      "Every backend capability Portal exposes, derived from the deployed TinyHumans OpenAPI contract and the public-route allowlist in api/public-routes.json.",
     source: {
       url: SPEC_URL,
       title: spec.info?.title ?? null,
