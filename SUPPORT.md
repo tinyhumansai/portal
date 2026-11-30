@@ -12,12 +12,13 @@
 
 ## Before Opening An Issue
 
-Search existing issues first, then check the API documentation
-(`cargo doc --open`) and the notes in [`docs/`](docs/README.md).
+Search existing issues first, then check the [README](README.md), the TSDoc in
+the package's type declarations, and the notes in [`docs/`](docs/README.md).
 
-A good report includes the crate version or commit, the output of
-`rustc --version`, a minimal reproduction, the expected and actual behavior, and
-the commands you ran.
+A good report includes the package version (`portal --version`) or commit, the
+output of `node --version`, a minimal reproduction, the expected and actual
+behavior, and the commands you ran. Never include keys, tokens, or `.env`
+contents.
 
 ## Response Expectations
 
