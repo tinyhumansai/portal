@@ -6,237 +6,194 @@ the same instructions.
 
 ## What This Repository Is
 
-Portal is one agent-friendly door to every provider, search engine, model, and
-agent runtime the TinyHumans backend offers. It wraps the vendored TinyHumans
-SDK in a **capability catalog** — 200-odd operations, each with a stable
-identifier, a category, typed arguments, and documentation taken from the
-deployed OpenAPI contract — and serves that one catalog through four surfaces:
-a Rust library, a CLI, an MCP server, and an Agent Skill.
+`@tinyhumans/portal`: infrastructure for AI agents, as one npm package with an
+SDK, a CLI (`portal`), an MCP server (`portal mcp`), and an Agent Skill.
 
-The catalog is the invariant. A change that adds a surface must reuse it; a
+It has two halves:
+
+- **The Portal account.** A client for the hosted Portal API at
+  `portal.tinyhumans.ai`: wallet sign-in (EVM or Solana), the account and its
+  ledger, and deposits paid in USDC over x402 with the official x402 libraries.
+  GPU rental, server hosting, email, and tunnels are announced as coming soon.
+- **The capability catalog.** About two hundred TinyHumans backend operations,
+  each with a stable identifier, a category, typed arguments, and documentation
+  generated from the backend's OpenAPI contract.
+
+This is a **public** repository. Never commit secrets, infrastructure details
+(clusters, cloud accounts, internal hosts), or links and paths to private
+repositories. Describe the hosted Portal API only by its public behaviour at
+`portal.tinyhumans.ai`.
+
+The catalog is an invariant: a change that adds a surface reuses it, and a
 change that adds a capability belongs in the generator, not in hand-written
-Rust.
+code. Payments are another: they go through `@x402/fetch`, `@x402/evm`, and
+`@x402/svm` only; nothing in this repository builds, signs, or encodes a
+payment itself.
 
 ## Project Structure
 
-This is a Rust 2024 crate with a library and one binary, rooted at
-`Cargo.toml`.
-
 ```text
 src/
-├── lib.rs              # crate docs + the entire public re-export surface
-├── error/mod.rs        # crate-wide `Error` and `Result<T>`
-├── config/             # `Settings`: base URL and credentials, read once
-├── catalog/            # the capability table and discovery over it
-│   ├── types.rs        # `Capability`, `Param`, `Category`, and friends
-│   ├── generated.rs    # GENERATED — do not edit; see scripts/sync-catalog.mjs
-│   └── mod.rs          # `find`, `search`, `in_category`, `providers`
-├── invoke/mod.rs       # pure argument validation and request planning
-├── client/mod.rs       # `Portal`: resolve, guard, plan, send
-├── mcp/                # the Model Context Protocol server (`portal mcp`)
-├── cli/                # the `portal` command tree and its rendering
-└── bin/portal.rs       # the binary entry point
-skills/portal/SKILL.md  # the Agent Skill, embedded in the binary
+├── index.ts            # the entire public export surface
+├── portal.ts           # the Portal facade
+├── errors.ts           # PortalError and every subclass, API error mapping
+├── config.ts           # environment variables and defaults
+├── version.ts          # VERSION, injected at build time
+├── catalog/
+│   ├── types.ts        # Capability, Param, Category, and friends
+│   ├── generated.ts    # GENERATED: do not edit; see scripts/sync-catalog.mjs
+│   └── index.ts        # find, search, describe, inputSchema, the raw-route guard
+├── invoke.ts           # plan(): pure argument validation and request planning
+├── capabilities.ts     # CatalogClient: resolve, guard, plan, send
+├── account/
+│   ├── types.ts        # the Portal API's data types
+│   ├── wallets.ts      # EVM and Solana wallets
+│   ├── money.ts        # exact USD and micro-USDC conversion
+│   └── client.ts       # AccountClient: sign-in, account, ledger, x402 deposits
+├── session.ts          # the CLI's session file
+├── coming-soon.ts      # placeholders for unreleased products
+├── mcp/
+│   ├── tools.ts        # tool definitions, argument checks, and handlers
+│   ├── transport.ts    # line-delimited JSON-RPC transport for the MCP SDK
+│   └── server.ts       # the MCP server, on @modelcontextprotocol/sdk
+└── cli/
+    ├── main.ts         # the `portal` executable
+    ├── program.ts      # the command tree (commander) and catalog commands
+    ├── account.ts      # account commands, loaded lazily
+    ├── render.ts       # human-readable output
+    └── skill.ts        # the embedded Agent Skill
+skills/portal/SKILL.md  # the Agent Skill, embedded in the build
 scripts/
-├── sync-catalog.mjs    # generates the catalog from the backend contract
+├── sync-catalog.mjs    # generates the catalog from the contract snapshot
 └── curation.mjs        # the editorial metadata the generator layers on
 api/
 ├── tinyhumans.openapi.json  # pinned public contract snapshot
+├── public-routes.json       # the public-route allowlist
 └── portal.catalog.json      # the generated catalog, as JSON
-tests/                  # integration tests against the public API and binary
-examples/               # runnable, compiled-in-CI usage examples
-vendor/sdk/             # pinned TinyHumans SDK submodule
+test/                   # vitest suites; test/support holds the fake servers
 docs/
-├── specs/              # behavior and architecture specifications
+├── specs/              # behaviour and architecture specifications
 ├── plans/              # test-first implementation plans
 └── adr/                # immutable architecture decision records
 ```
 
-### The Catalog Is Generated
+### The catalog is generated
 
-`src/catalog/generated.rs` and `api/portal.catalog.json` are written by
+`src/catalog/generated.ts` and `api/portal.catalog.json` are written by
 `scripts/sync-catalog.mjs`. Never hand-edit them; CI runs the generator with
 `--check` and fails on drift.
 
 - Route data, parameters, and summaries come from the committed contract
   snapshot at `api/tinyhumans.openapi.json`.
-- Editorial metadata — capability groups, provider labels, short ids, category
-  corrections — lives in `scripts/curation.mjs`. That is the file to edit when
-  a capability should be named or filed differently.
+- Editorial metadata (capability groups, provider labels, short ids, category
+  corrections) lives in `scripts/curation.mjs`.
+- The route set is intersected with `api/public-routes.json`. Administrative
+  routes and webhook receivers must never be added to its `public` list.
 - Refresh the snapshot with `node scripts/sync-catalog.mjs --fetch`, in its own
   commit, so the catalog diff is reviewable.
-- The generator intersects the contract with the SDK's public-route allowlist.
-  Portal must never expose a route the SDK refuses to send; do not work around
-  that by calling `reqwest` directly.
 
 A capability identifier is a public contract. Renaming one is a breaking change
-to every agent and Skill that uses it, not a refactor; `tests/public_api.rs`
-pins the flagship ids for exactly this reason.
-
-Each feature area belongs in a focused module directory under `src/`. A module
-root explains the module, wires its pieces together, and exposes the smallest
-useful API. Move substantial type definitions into `types.rs` and put
-module-local unit tests in a dedicated `test.rs`, wired from the bottom of the
-module root with:
-
-```rust
-#[cfg(test)]
-mod test;
-```
-
-Do not accumulate inline `mod tests` blocks in implementation files, and do not
-let a general-purpose `utils.rs` or `helpers.rs` grow — those are a symptom of a
-missing module. Prefer many small modules that each do one thing well over few
-broad ones.
-
-Keep public exports centralized in `src/lib.rs` so downstream users have one
-predictable surface. Put shared error variants in `src/error/mod.rs` and return
-the crate-wide `Result<T>` from fallible public APIs.
+to every agent and Skill that uses it, not a refactor; `test/catalog.test.ts`
+pins the flagship ids for exactly this reason. The serialized catalog shape
+(`portal catalog --json`) is a contract too.
 
 ## Build And Test
 
-Run every command from the repository root. These four are the contract; CI
-runs exactly them, so a green local run should mean a green CI run.
+Run every command from the repository root. These are the contract; CI runs
+exactly them, so a green local run should mean a green CI run.
 
 ```sh
-cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo build --all-targets --all-features
-cargo test --all-features
+pnpm install
+pnpm lint
+pnpm typecheck
+pnpm test
+node scripts/sync-catalog.mjs --check
+pnpm pack
 ```
 
 Supporting commands:
 
-- `cargo fmt --all` — format before committing.
-- `cargo test <filter>` — run a focused subset while iterating.
-- `cargo run --example basic` — run the bundled example.
-- `cargo run --bin portal -- catalog` — drive the CLI from the checkout.
-- `node scripts/sync-catalog.mjs --check` — verify the generated catalog.
-- `cargo doc --no-deps --all-features` — build the rustdoc CI also builds with
-  `RUSTDOCFLAGS="-D warnings"`.
-- `cargo test --doc` — run doctests alone when editing documentation examples.
+- `pnpm build`: build `dist/` with tsup.
+- `pnpm vitest run test/<file>`: run one suite while iterating.
+- `node dist/cli.js <command>`: drive the built CLI from the checkout.
+- `pnpm catalog`: regenerate the catalog.
 
-Never skip, ignore, or delete a failing test to make a command pass. Fix the
+To check the CLI against the black-box e2e suite (`@tinyhumans/portal-e2e`),
+pack the package, install the tarball somewhere outside the repository, and
+point the suite at the installed `portal` with `--bin`.
+
+Never skip, `.skip`, or delete a failing test to make a command pass. Fix the
 root cause, or stop and report the blocker.
 
 ## Coding Style
 
-Use standard `rustfmt` output and Rust 2024 idioms. Do not hand-format around
-`rustfmt`, and do not add `#[rustfmt::skip]` without a comment explaining why.
+TypeScript in strict mode, ESM, Node 20 or later. `typescript-eslint`'s strict
+type-checked rules are the style guide; do not disable a rule without a comment
+saying why.
 
-- `snake_case` for modules, files, functions, methods, fields, and locals.
-- `PascalCase` for types, traits, and enum variants; `SCREAMING_SNAKE_CASE` for
-  constants and statics.
-- Name things for what they are, not for their layer: `RetryPolicy`, not
-  `RetryHelper`.
-- Prefer small, typed APIs over stringly-typed ones. Accept `&str` and generic
-  `impl Into<String>` at boundaries; return owned, concrete types.
-- Keep the public surface minimal: default to private, and export deliberately
-  from `src/lib.rs`.
-- `unsafe` is forbidden crate-wide by the lint configuration in `Cargo.toml`.
-  If a project genuinely needs it, relax the lint in its own commit and document
-  every invariant with a `// SAFETY:` comment.
+- `camelCase` for functions, variables, and methods; `PascalCase` for types and
+  classes; `SCREAMING_SNAKE_CASE` for constants. The catalog's serialized
+  field names (`wire_name`, `read_only`) are wire names and stay as they are.
+- Name things for what they are, not for their layer.
+- Keep the public surface minimal and export it from `src/index.ts` only.
+- No `any`. Narrow `unknown` at the boundary.
+- Credentials and tokens live in private (`#`) fields and never reach
+  `toJSON`, `util.inspect`, logs, or errors.
 
 ### Errors
 
-- One crate-wide `Error` enum in `src/error/mod.rs`, built with `thiserror`.
-- Fallible public functions return `Result<T>`, the crate alias.
-- Add a specific variant instead of stuffing context into a string; error
-  messages are lowercase, without trailing punctuation.
-- Do not `unwrap()`, `expect()`, or `panic!` in library code paths. They are
-  fine in tests, examples, and genuinely unreachable states — where `expect`
-  must carry a message explaining the invariant.
-- Document a `# Errors` section on every public fallible function and a
-  `# Panics` section on anything that can panic.
+- Every failure is a `PortalError` subclass in `src/errors.ts` with a stable
+  snake_case `code`. Add a class rather than encoding new context into a
+  message; callers branch on the class or the code, never on the text.
+- Messages are lowercase, without trailing punctuation, and never contain a
+  secret or a key.
+- Every documented Portal API error code maps to its own class through
+  `apiError`; add new codes to `API_ERROR_CLASSES` and its test.
 
 ### Dependencies
 
-Adding a dependency is a design decision. Before adding one, check whether the
-standard library or an existing dependency already covers the need. When you do
-add one:
+Adding a dependency is a design decision. Check whether Node or an existing
+dependency already covers the need. Pin a caret range (the x402 packages use a
+tilde range, as their own packages do), and say in the pull request why it is
+needed. Anything only the account or MCP side needs must be imported lazily by
+the CLI, so catalog commands stay fast. A dependency with an install script
+must be approved in `pnpm-workspace.yaml`.
 
-- pin a caret range (`serde = "1"`), not an exact version;
-- enable only the features you need, with `default-features = false` when that
-  meaningfully trims the tree;
-- gate anything optional behind a Cargo feature, documented in `Cargo.toml`;
-- leave a comment above the entry explaining *why* the crate is needed and what
-  uses it — see the existing entries for the expected tone;
-- prefer well-maintained crates with a compatible license.
-
-Keep `Cargo.lock` committed; this crate ships a lockfile so CI and releases are
-reproducible.
-
-### Vendored dependencies
-
-The TinyHumans SDK is registered as the `vendor/sdk` git submodule and pinned by
-its gitlink. It owns transport, authentication headers, the response envelope,
-and the public-route allowlist; Portal owns discovery, argument validation, and
-the four surfaces. Initialize it after cloning with:
-
-```sh
-git submodule update --init --recursive
-```
-
-Do not edit vendored code from the parent repository. Make SDK changes in its
-own repository, push them there, then update this repository's gitlink in a
-separate commit — and regenerate the catalog in that same commit if the
-allowlist moved. Keep the path dependency and its minimal features unless a new
-capability requires more.
+Keep `pnpm-lock.yaml` committed.
 
 ## Testing
 
-- Module-local unit tests live in `src/<feature>/test.rs` and may touch private
-  items.
-- Integration tests live in `tests/` and exercise only the public API — they are
-  the regression suite for the crate's contract.
-- Use descriptive, behavioral test names: `rejects_an_empty_name`, not
-  `test_greet_2`.
-- Cover the failure paths, not just the happy path. Every new error variant
-  needs a test that produces it.
-- For async behavior, standardize on one runtime (`tokio` as a dev-dependency
-  for tests) rather than mixing runtimes.
+- Tests live in `test/` and use vitest. Shared fixtures go in `test/support/`.
+- Integration tests use the local fake servers in `test/support/fake-server.ts`
+  for both the capability API and the Portal API, including the x402 `402`
+  flow with a mock facilitator. Tests never touch the network.
+- Use descriptive, behavioural test names: `rejects an empty name`, not
+  `test 2`.
+- Cover the failure paths, not just the happy path. Every new error class needs
+  a test that produces it.
 - Tests must be deterministic and independent of network, wall-clock time, and
-  execution order. Gate any live/network test behind a feature or an env var and
-  name it `live_*` so it is easy to exclude.
-- Maintain at least 90% line coverage in every source file. Add or update tests
-  with every behavior change, and note any deliberately untested edge case in
-  the pull request description.
+  execution order.
 
 Write the test first when fixing a bug: a failing test that reproduces the
 report, then the fix that turns it green.
 
 ## Documentation
 
-Write documentation for the reader who has never seen the code.
-
-- Every public item gets a rustdoc comment. `missing_docs` is a warning that CI
-  treats as an error.
-- Start every `mod.rs` and `test.rs` with a concise module-level `//!`
-  description.
-- `src/lib.rs` carries the crate-level overview: what the crate does, the
-  primary entry points, and a short runnable example.
-- Prefer concrete examples over vague description. Doc examples are compiled and
-  run by `cargo test`, so they cannot drift.
-- Complex modules must include a module-level `README.md` covering their design,
-  public surface, and important operational constraints.
-- Keep `README.md`, `docs/`, and module docs aligned with code changes in the
-  same commit that changes behavior.
-- Write accepted behavior and constraints in `docs/specs/` before creating a
-  linked, implementation-ordered plan in `docs/plans/`. Specs define what and
-  why; plans define how and in what sequence.
-- Keep every Markdown file, including this one, at 500 lines or fewer. When a
-  topic outgrows that, split it into focused files and link them from the
-  nearest `README.md`.
+- Every exported item gets a TSDoc comment; every module starts with a comment
+  saying what it is for.
+- Keep `README.md`, `docs/`, and `skills/portal/SKILL.md` aligned with code
+  changes in the same commit that changes behaviour. `portal skill` prints the
+  embedded Skill, so it ships with the CLI it describes.
+- Write accepted behaviour and constraints in `docs/specs/` before creating a
+  linked, implementation-ordered plan in `docs/plans/`.
+- Keep every Markdown file, including this one, at 500 lines or fewer.
 
 ## Git Workflow
 
 - Never commit directly to `main`. Branch first, one branch per logical change.
 - Do feature work in a git worktree so the main checkout stays clean.
-- Commit subjects are concise and imperative: `Add retry policy to the client`.
-  Keep the subject specific to the change and under ~72 characters.
-- Make small, focused commits. Each commit should cover one logical change,
-  build independently, and avoid mixing formatting, refactors, and behavior
-  changes unless they are inseparable.
+- Commit subjects are concise and imperative, under about 72 characters.
+- Make small, focused commits that each cover one logical change.
 - Never commit secrets. `.env` is git-ignored; document new variables in
   `.env.example` with placeholder values.
 - Never force-push a shared branch, rewrite published history, or bypass hooks
@@ -248,58 +205,39 @@ Open pull requests ready for review, not as drafts, unless the work genuinely
 must not merge yet. A pull request should:
 
 - summarize what changed and why, in a few sentences;
-- call out public API or behavior changes explicitly, or state "None";
+- call out public API or behaviour changes explicitly, or state "None";
 - list the validation commands actually run, with their outcome;
 - link the related issue;
-- include updated tests, docs, and examples in the same change.
+- include updated tests, docs, and the Skill in the same change.
 
 The template in `.github/PULL_REQUEST_TEMPLATE.md` encodes this checklist.
-Address review feedback by fixing it, and reply on each thread describing what
-changed. Do not resolve a thread whose feedback you have not addressed or
-explicitly declined with a reason.
 
 ## Releases
 
-Releases run from `.github/workflows/release.yml` via a manual
-`workflow_dispatch` with a `patch` / `minor` / `major` bump; `current` resumes
-an interrupted release after its version commit and tag exist. The workflow
-re-runs the full validation suite, computes the next version, updates
-`Cargo.toml` and `Cargo.lock`, commits and tags `vX.Y.Z`, builds the `portal`
-binary for every supported platform, pushes, and creates an immutable GitHub
-release with installable packages that carry the binary, the licence, the
-README, and the Agent Skill.
-
-Consequently:
-
-- Do not hand-edit the `version` field in `Cargo.toml`; the release workflow
-  owns it.
-- Follow semantic versioning. Any change to the public surface that is not
-  purely additive is a breaking change and needs a major bump (pre-1.0: a minor
-  bump).
-- The binary must build and run on every release target — `main` should always
-  be green.
-- The Agent Skill ships inside the release package and is compiled into the
-  binary by `portal skill`; keep it in step with the CLI it describes.
+`.github/workflows/publish.yml` publishes to npm, with provenance, when a tag
+`vX.Y.Z` matching `package.json`'s `version` is pushed. Bump the version in a
+pull request, merge it, then tag the merge commit. Follow semantic versioning;
+before 1.0, a breaking change is a minor bump.
 
 ## Agent Working Agreement
 
 For automated contributors specifically:
 
 1. **Read before writing.** Inspect the surrounding module and match its
-   conventions, comment density, and idiom rather than importing a house style.
-2. **Verify, do not assume.** Run the four contract commands and read their
-   output before reporting a task complete. Report failures with the output;
-   never claim a check passed that you did not run.
+   conventions and comment density.
+2. **Verify, do not assume.** Run the contract commands and read their output
+   before reporting a task complete. Never claim a check passed that you did
+   not run.
 3. **Stay in scope.** Implement what was asked. Do not opportunistically
-   refactor, reformat, upgrade dependencies, or "fix" unrelated code — raise it
-   instead.
-4. **No placeholders in delivered code.** No `todo!()`, no stubbed functions, no
-   commented-out alternatives left behind. If something cannot be finished, say
-   so explicitly.
-5. **Do not weaken the guardrails.** Never add blanket `#[allow(...)]`, relax a
-   lint, mark a test `#[ignore]`, or loosen CI to get a green run. Fix the
-   cause.
-6. **Secrets stay out.** Never read, echo, or commit `.env` contents, tokens, or
-   credentials, and never paste them into a pull request or issue.
-7. **Ask only when blocked.** Make routine judgment calls yourself; escalate
+   refactor, reformat, or upgrade dependencies.
+4. **No placeholders in delivered code**, beyond the deliberate coming-soon
+   descriptors. If something cannot be finished, say so explicitly.
+5. **Do not weaken the guardrails.** Never relax a lint, skip a test, or loosen
+   CI to get a green run. Fix the cause.
+6. **Secrets stay out.** Never read, echo, or commit `.env` contents, tokens,
+   wallet keys, or credentials, and never paste them into a pull request or
+   issue.
+7. **Money is real.** Never run `portal deposit`, `portal server-deposit`, or
+   `portal_deposit` against the hosted API as part of development or testing.
+8. **Ask only when blocked.** Make routine judgment calls yourself; escalate
    only irreversible decisions or genuine forks with no clear default.
