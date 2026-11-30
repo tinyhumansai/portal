@@ -2,7 +2,7 @@
 //
 // Regenerate the Portal capability catalog from the deployed backend contract.
 //
-//   node scripts/sync-catalog.mjs            # regenerate from the snapshot
+//   node scripts/sync-catalog.mjs            # regenerate from the snapshot (pnpm catalog)
 //   node scripts/sync-catalog.mjs --check    # fail if the output is stale
 //   node scripts/sync-catalog.mjs --fetch    # refresh the snapshot, then both
 //   node scripts/sync-catalog.mjs --spec f   # read some other local document
@@ -25,8 +25,9 @@
 // lives in `curation.mjs`.
 
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 import {
   ALIASES,
@@ -40,10 +41,12 @@ import {
 } from "./curation.mjs";
 
 const SPEC_URL = "https://api.tinyhumans.ai/swagger.json";
-const SPEC_PATH = resolve("api/tinyhumans.openapi.json");
-const ROUTES_PATH = resolve("api/public-routes.json");
-const TS_PATH = resolve("src/catalog/generated.ts");
-const JSON_PATH = resolve("api/portal.catalog.json");
+// Paths are relative to the repository root, wherever the script is run from.
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SPEC_PATH = resolve(ROOT, "api/tinyhumans.openapi.json");
+const ROUTES_PATH = resolve(ROOT, "api/public-routes.json");
+const TS_PATH = resolve(ROOT, "src/catalog/generated.ts");
+const JSON_PATH = resolve(ROOT, "api/portal.catalog.json");
 const HTTP_METHODS = new Set(["delete", "get", "patch", "post", "put"]);
 
 const args = process.argv.slice(2);
