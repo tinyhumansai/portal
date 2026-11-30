@@ -16,6 +16,14 @@ export default tseslint.config(
     },
   },
   {
+    // Tests assert on values they just built; terse fixtures read better here.
+    files: ["test/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-non-null-assertion": "off",
+      "@typescript-eslint/no-confusing-void-expression": "off",
+    },
+  },
+  {
     files: ["**/*.js", "**/*.mjs"],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { globals: { process: "readonly", console: "readonly", fetch: "readonly" } },

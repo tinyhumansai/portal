@@ -34,8 +34,8 @@ describe("Portal API error mapping", () => {
   it("reads Retry-After for rate limiting", () => {
     const error = apiError(429, { error: { code: "rate_limited", message: "slow down" } }, "3");
     expect(error).toBeInstanceOf(RateLimitedError);
-    expect((error as RateLimitedError).retryAfterSeconds).toBe(3);
-    expect((apiError(429, { error: { code: "rate_limited" } }, "soon") as RateLimitedError).retryAfterSeconds).toBeUndefined();
+    expect(error).toMatchObject({ retryAfterSeconds: 3 });
+    expect(apiError(429, { error: { code: "rate_limited" } }, "soon")).toMatchObject({ retryAfterSeconds: undefined });
   });
 
   it("understands the x402 library's string error bodies", () => {

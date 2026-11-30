@@ -10,7 +10,7 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { getBase58Encoder, getPublicKeyFromAddress, getUtf8Encoder, signatureBytes, verifySignature, address as solanaAddress } from "@solana/kit";
+import { getBase58Encoder, getPublicKeyFromAddress, getUtf8Encoder, verifySignature, address as solanaAddress, type SignatureBytes } from "@solana/kit";
 import { decodePaymentSignatureHeader, encodePaymentRequiredHeader, encodePaymentResponseHeader } from "@x402/core/http";
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
 import { verifyMessage, verifyTypedData } from "viem";
@@ -96,13 +96,14 @@ export class FakeServer {
   ) {}
 
   static async start(): Promise<FakeServer> {
-    let fake: FakeServer | undefined;
+    const ready: { fake?: FakeServer } = {};
     const server = createServer((request, response) => {
-      void fake?.handle(request, response);
+      void ready.fake?.handle(request, response);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { port } = server.address() as AddressInfo;
-    fake = new FakeServer(server, `http://127.0.0.1:${port.toString()}`);
+    const fake = new FakeServer(server, `http://127.0.0.1:${port.toString()}`);
+    ready.fake = fake;
     fake.installPortalApi();
     return fake;
   }
@@ -300,6 +301,6 @@ function authorized(hit: Hit): boolean {
 
 async function verifySolana(address: string, message: string, signature: string): Promise<boolean> {
   const key = await getPublicKeyFromAddress(solanaAddress(address));
-  const bytes = signatureBytes(Uint8Array.from(getBase58Encoder().encode(signature)));
+  const bytes = Uint8Array.from(getBase58Encoder().encode(signature)) as SignatureBytes;
   return verifySignature(key, bytes, getUtf8Encoder().encode(message));
 }
