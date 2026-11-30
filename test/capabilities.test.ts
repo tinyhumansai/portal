@@ -79,11 +79,11 @@ describe("CatalogClient", () => {
 
   it("downloads bytes, and sends the body a byte capability needs", async () => {
     fake.on("POST /openai/v1/audio/speech", (hit, response) => {
-      expect(JSON.parse(hit.body.toString())).toMatchObject({ input: "hi" });
+      expect(JSON.parse(hit.body.toString())).toEqual({ text: "hi", voice_id: "v1" });
       response.writeHead(200, { "content-type": "audio/mpeg" });
       response.end(Buffer.from([9, 8, 7]));
     });
-    const speak = await client().invokeBytes("models.speak", { model: "tts", input: "hi", voice: "alloy" });
+    const speak = await client().invokeBytes("models.speak", { text: "hi", voice_id: "v1" });
     expect([...speak]).toEqual([9, 8, 7]);
   });
 
