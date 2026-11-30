@@ -300,6 +300,8 @@ function authorized(hit: Hit): boolean {
 }
 
 async function verifySolana(address: string, message: string, signature: string): Promise<boolean> {
+  // Kit types the key as the DOM `CryptoKey`, which this Node-only project's lib does not declare.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
   const key = await getPublicKeyFromAddress(solanaAddress(address));
   const bytes = Uint8Array.from(getBase58Encoder().encode(signature)) as SignatureBytes;
   return verifySignature(key, bytes, getUtf8Encoder().encode(message));
