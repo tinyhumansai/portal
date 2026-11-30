@@ -2,8 +2,8 @@
 
 ## Supported Versions
 
-This crate is pre-1.0. Security fixes target the `main` branch until the
-project starts maintaining release branches.
+This package is pre-1.0. Security fixes target the `main` branch and the latest
+release on npm.
 
 ## Reporting A Vulnerability
 
@@ -27,24 +27,36 @@ before publishing details.
 
 In scope:
 
-- memory-safety or soundness issues in this crate;
-- unsafe handling of credentials, secrets, or user data;
-- input handling that allows unintended file, process, or network access;
-- dependency vulnerabilities with a practical exploit path through this crate's
-  public API.
+- a payment made for more than requested, to another address, asset, or
+  network, or without the caller asking for it;
+- unsafe handling of wallet keys, session tokens, API keys, or user data,
+  including a secret reaching output, logs, errors, or a file;
+- the session file becoming readable by other users;
+- input handling that allows unintended file, process, or network access,
+  including MCP `save_to` paths escaping the working directory;
+- the CLI or MCP server sending a request to an administrative route;
+- dependency vulnerabilities with a practical exploit path through this
+  package's API, CLI, or MCP server.
 
 Generally out of scope:
 
-- vulnerabilities in downstream applications that use this crate incorrectly;
-- issues that require an attacker to already control the host;
-- advisories in dependencies with no reachable path from this crate.
+- vulnerabilities in applications that use this package incorrectly;
+- issues that require an attacker to already control the host or the user's
+  account;
+- advisories in dependencies with no reachable path from this package.
 
 ## Practices
 
-- `unsafe` code is forbidden crate-wide by the lint configuration in
-  `Cargo.toml`. Relaxing that is a deliberate, reviewed change.
-- CI runs `cargo-deny` against advisories, licenses, bans, and sources on every
-  push and pull request.
-- Dependabot proposes weekly Cargo and GitHub Actions updates.
+- Payments go through the official x402 libraries only, capped at exactly the
+  requested amount and restricted to the network, asset, and recipient the
+  Portal API's configuration names.
+- Wallet keys are read from the environment or a file, never from a flag value,
+  and are never stored. Only the session token is stored, in a `0600` file.
+- Credentials are kept in private fields and are never printed.
+- The MCP server's account tools are opt-in, and the deposit tool needs its own
+  flag (`--allow-payments`).
+- The npm package is published from CI with provenance.
+- Dependabot proposes weekly npm and GitHub Actions updates; dependency install
+  scripts run only when approved in `pnpm-workspace.yaml`.
 - Secrets never enter the repository. `.env` is git-ignored, and
   `.env.example` documents variables with placeholder values only.

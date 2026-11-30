@@ -1,6 +1,6 @@
 version: 2
 updates:
-  - package-ecosystem: cargo
+  - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
@@ -13,7 +13,7 @@ updates:
     groups:
       # One pull request per week for routine compatible updates; anything
       # breaking still arrives as its own reviewable PR.
-      cargo-minor-and-patch:
+      npm-minor-and-patch:
         update-types:
           - minor
           - patch

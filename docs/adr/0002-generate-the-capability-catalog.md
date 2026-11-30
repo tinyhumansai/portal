@@ -1,6 +1,6 @@
 # 2. Generate the capability catalog from the deployed contract
 
-- **Status:** Accepted
+- **Status:** Superseded by [4](0004-rewrite-as-a-typescript-package.md)
 - **Date:** 2026-08-19
 
 ## Context

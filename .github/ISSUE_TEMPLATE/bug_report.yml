@@ -7,14 +7,14 @@ body:
     id: version
     attributes:
       label: Version or commit
-      placeholder: "0.1.0 or commit SHA"
+      placeholder: "portal --version, or a commit SHA"
     validations:
       required: true
   - type: input
-    id: rust
+    id: node
     attributes:
-      label: Rust toolchain
-      placeholder: "rustc --version"
+      label: Node version
+      placeholder: "node --version"
     validations:
       required: true
   - type: textarea

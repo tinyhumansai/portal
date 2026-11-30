@@ -13,28 +13,27 @@ faces three obstacles at once — it does not know the operation exists, it does
 not know what the operation is called, and it does not know what arguments the
 operation takes.
 
-The vendored SDK solves none of these. It is an excellent typed client for a
-caller who already knows the route, and useless to a caller who does not.
+A typed client per route solves none of these. It serves a caller who already
+knows the route, and is useless to a caller who does not.
 
 ## Goals
 
 - An agent with no prior knowledge can go from an intention in plain words to a
   correct call, using only the tool in front of it.
 - One description of each operation, shared by every surface, so the CLI, the
-  MCP server, the library, and the Agent Skill cannot disagree.
+  MCP server, the SDK, and the Agent Skill cannot disagree.
 - Argument mistakes fail locally, before any network call, naming the argument
   at fault.
-- Nothing Portal exposes can exceed what the vendored SDK permits.
+- Nothing Portal exposes can exceed the committed public-route allowlist
+  (`api/public-routes.json`).
 
 ## Non-goals
 
-- Replacing the SDK's transport, authentication, or envelope handling.
-- Exposing administrative routes. They are excluded at the SDK layer and
-  excluded again here.
-- Streaming. Portal is request and response; the SDK's SSE and Socket.IO
-  surfaces stay in the SDK.
-- Hiding the backend. `Portal::raw` and `portal raw` stay available for routes
-  the catalog does not model yet.
+- Exposing administrative routes or webhook receivers. They are absent from
+  the catalog and refused by the raw escape hatch.
+- Streaming. Portal is request and response.
+- Hiding the backend. `CatalogClient.raw` and `portal raw` stay available for
+  routes the catalog does not model yet.
 
 ## Proposed behaviour
 
@@ -61,25 +60,26 @@ one breaks every agent, Skill, and script that used it.
 
 ### Discovery
 
-- `catalog::find` resolves an id or alias.
-- `catalog::search` ranks the catalog against plain words. Every term must
+- `catalog.find` resolves an id or alias.
+- `catalog.search` ranks the catalog against plain words. Every term must
   match; an identifier match outranks a summary match, which outranks a
-  provider or path match, which outranks a parameter-name match.
-- `catalog::in_category`, `in_group`, `providers`, and `groups` enumerate.
+  provider or group match, then a path match, then a parameter-name match.
+- `catalog.inCategory`, `inGroup`, `providers`, and `groups` enumerate.
 
 Discovery is offline and needs no credential.
 
 ### Invocation
 
-`invoke::plan` is a pure function from a capability and a JSON object to a
+`plan` is a pure function from a capability and a JSON object to a
 request. It rejects, in order: arguments that are not an object, arguments the
 capability does not declare, absent required arguments, and values of the wrong
 JSON type. It then substitutes and percent-encodes path parameters, collects
 query parameters, and builds either a JSON body or a multipart form.
 
-`Portal` adds three guards before sending: an unknown identifier, a missing
-credential for a capability that needs one, and a byte-returning capability
-invoked through the JSON entry point.
+`CatalogClient` adds three guards before sending: an unknown identifier, a
+missing credential for a capability that needs one, and a byte-returning
+capability invoked through the JSON entry point. It also refuses to send a
+credential over non-loopback `http://`.
 
 ### Arguments
 
@@ -92,27 +92,26 @@ rather than nested inside one.
 
 Downloads and generated audio return bytes. They are never inlined into a JSON
 result — an audio file rendered as encoded text would swamp the caller's
-context. `Portal::invoke_bytes`, `portal call --out <path>`, and the MCP
-`save_to` argument are the ways to get them.
+context. `CatalogClient.invokeBytes`, `portal call --out <path>`, and the MCP
+`save_to` argument are the ways to get them. A byte capability's query and body
+are sent like any other request's.
 
 ## Invariants
 
-1. Portal's route set is a subset of the vendored SDK's public-route allowlist.
-   The generator enforces this by intersection; there is no other path to the
-   network.
-2. `src/catalog/generated.rs` and `api/portal.catalog.json` are generated. CI
+1. Portal's route set is a subset of the public-route allowlist in
+   `api/public-routes.json`. The generator enforces this by intersection.
+2. `src/catalog/generated.ts` and `api/portal.catalog.json` are generated. CI
    runs the generator with `--check` and fails on drift.
 3. Every path placeholder has a required path parameter.
 4. Only `/openai/*` routes bypass the response envelope.
 5. Identifiers and aliases are globally unique.
-6. Credentials never appear in `Debug` output, in `portal status`, or in an MCP
-   response.
+6. Credentials never appear when a client is logged or inspected, in
+   `portal status`, or in an MCP response.
 7. Generation reads a committed contract snapshot, not the live backend, so a
    deployment cannot fail an unrelated pull request.
 
-Invariants 1 and 3 to 5 are asserted by tests in `src/catalog/test.rs` and
-`tests/public_api.rs`; 2 by CI; 6 by tests in `src/config/test.rs`,
-`src/client/test.rs`, and `src/mcp/test.rs`.
+Invariants 1 and 3 to 5 are asserted by `test/catalog.test.ts`; 2 by CI; 6 by
+`test/capabilities.test.ts`, `test/cli.test.ts`, and `test/mcp.test.ts`.
 
 ## Acceptance criteria
 
@@ -120,9 +119,9 @@ Invariants 1 and 3 to 5 are asserted by tests in `src/catalog/test.rs` and
 - `portal describe <id>` prints arguments and an invocation that runs as shown.
 - A wrong, missing, or misspelled argument fails without a network call and
   names the argument.
-- The MCP server answers `initialize`, `tools/list`, and `tools/call` and
-  reports tool failures as tool results rather than protocol errors.
-- Every file under `src/` keeps at least 90% line coverage.
+- The MCP server answers `initialize`, `tools/list`, and `tools/call`, reports
+  tool failures (including invalid tool arguments) as tool results, and an
+  unknown tool as `-32602`.
 
 ## Open questions
 
