@@ -141,20 +141,6 @@ export class BinaryResponseError extends PortalError {
   }
 }
 
-/** A byte-returning capability was invoked with query or body arguments it cannot send. */
-export class UnsupportedByteRequestError extends PortalError {
-  readonly capability: string;
-
-  constructor(capability: string) {
-    super(
-      "unsupported_byte_request",
-      `capability ${capability} needs query or body arguments that the byte transport cannot send; ` +
-        "call it without those arguments or use invoke() if it returns json",
-    );
-    this.capability = capability;
-  }
-}
-
 /** A credential is configured but the origin is non-loopback cleartext HTTP. */
 export class InsecureCredentialsError extends PortalError {
   readonly baseUrl: string;
