@@ -285,9 +285,7 @@ async function invoke(context: ToolContext, args: Record<string, unknown>): Prom
   const callArguments = args.arguments ?? {};
   if (typeof args.save_to === "string") {
     const destination = await confine(args.save_to, context.cwd ?? process.cwd());
-    if (typeof destination !== "string" || !destination.startsWith("/") && !isAbsolute(destination)) {
-      return toolResult(destination.message, true);
-    }
+    if (typeof destination !== "string") return toolResult(destination.message, true);
     const bytes = await context.catalog.invokeBytes(id, callArguments);
     try {
       await writeFile(destination, bytes);
