@@ -10,6 +10,10 @@
  *
  * MCP also forbids a `null` request id, and JSON-RPC forbids object, array,
  * and boolean ids; such a message is an invalid request, not a notification.
+ *
+ * When the input ends, requests already received are answered before the
+ * transport reports itself closed, so a client that writes a request and
+ * closes stdin still gets its response.
  */
 import type { Readable, Writable } from "node:stream";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
@@ -30,6 +34,9 @@ export class LineTransport implements Transport {
 
   #buffer = "";
   #closed = false;
+  #ended = false;
+  /** Requests handed to the SDK and not yet answered, by serialized id. */
+  readonly #pending = new Set<string>();
   readonly #onData = (chunk: Buffer | string) => {
     this.#buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
     let newline = this.#buffer.indexOf("\n");
@@ -44,7 +51,8 @@ export class LineTransport implements Transport {
     const rest = this.#buffer.replace(/\r$/, "");
     this.#buffer = "";
     if (rest.trim() !== "") this.#accept(rest);
-    void this.close();
+    this.#ended = true;
+    this.#closeWhenIdle();
   };
   readonly #onError = (error: Error) => this.onerror?.(error);
 
@@ -60,8 +68,16 @@ export class LineTransport implements Transport {
     return Promise.resolve();
   }
 
-  send(message: JSONRPCMessage): Promise<void> {
-    return this.#write(message);
+  async send(message: JSONRPCMessage): Promise<void> {
+    await this.#write(message);
+    if (("result" in message || "error" in message) && "id" in message) {
+      this.#pending.delete(JSON.stringify(message.id));
+      this.#closeWhenIdle();
+    }
+  }
+
+  #closeWhenIdle(): void {
+    if (this.#ended && this.#pending.size === 0) void this.close();
   }
 
   close(): Promise<void> {
@@ -98,6 +114,7 @@ export class LineTransport implements Transport {
       void this.#fail(id, INVALID_REQUEST, "a jsonrpc request needs a method");
       return;
     }
+    if ("method" in parsed.data && "id" in parsed.data) this.#pending.add(JSON.stringify(parsed.data.id));
     this.onmessage?.(parsed.data);
   }
 
