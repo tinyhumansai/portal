@@ -12,7 +12,7 @@ search engine, and model through one **capability catalog**.
 ```sh
 npm install -g @tinyhumans/portal        # or: npx @tinyhumans/portal <command>
 
-portal login --accept-terms 2026-11-30   # sign in with your wallet
+portal login --accept-terms <version>    # sign in with your wallet (`portal login` names the version)
 portal deposit 5                         # 5 USDC over x402, prepaid and non-refundable
 portal balance
 
