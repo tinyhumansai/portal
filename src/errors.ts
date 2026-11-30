@@ -225,6 +225,11 @@ function describeCause(cause: unknown): string {
 export class PortalApiError extends PortalError {
   /** The HTTP status. */
   readonly status: number;
+  /**
+   * The on-chain settlement, when a paid call settled before the API refused
+   * it (`wallet_blocked` or `credit_pending` after settlement).
+   */
+  settlement?: Settlement;
 
   constructor(status: number, code: string, message: string) {
     super(code, message);

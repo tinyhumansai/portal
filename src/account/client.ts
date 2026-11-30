@@ -22,7 +22,7 @@
  * await account.deposit(5_000_000, { wallet }); // 5 USDC
  * ```
  */
-import type { PaymentPolicy, PaymentRequirements } from "@x402/core/client";
+import type { PaymentPolicy, PaymentRequirements } from "@x402/fetch";
 import { DEFAULT_API_URL, clean, trimOrigin } from "../config.js";
 import {
   InvalidArgumentError,
@@ -246,7 +246,7 @@ export class AccountClient {
     }
     if (!response.ok) {
       const error = apiError(response.status, body, response.headers.get("retry-after"));
-      if (settlement !== undefined) Object.assign(error, { settlement });
+      if (settlement !== undefined) error.settlement = settlement;
       throw error;
     }
     return { body, settlement };
