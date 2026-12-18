@@ -1,13 +1,6 @@
-# Build output
+# Build and coverage output
 /target/
-**/*.rs.bk
-*.pdb
-
-# Coverage output
 /coverage/
-/coverage.json
-*.profraw
-*.profdata
 lcov.info
 
 # Local secrets — never commit; copy .env.example to .env
@@ -23,3 +16,8 @@ worktrees/*
 .idea/
 .vscode/
 *.swp
+
+# Node
+node_modules/
+dist/
+*.tgz

@@ -14,10 +14,11 @@
 
 Commands actually run, with their outcome:
 
-- [ ] `cargo fmt --all -- --check`
-- [ ] `cargo clippy --all-targets --all-features -- -D warnings`
-- [ ] `cargo build --all-targets --all-features`
-- [ ] `cargo test --all-features`
+- [ ] `pnpm lint`
+- [ ] `pnpm typecheck`
+- [ ] `pnpm test`
+- [ ] `node scripts/sync-catalog.mjs --check`
+- [ ] `pnpm pack`
 
 ## Tests
 
@@ -30,5 +31,5 @@ Commands actually run, with their outcome:
 ## Checklist
 
 - [ ] The change is focused on one logical change
-- [ ] No new `#[allow(...)]`, `#[ignore]`, or relaxed lints
-- [ ] No secrets, tokens, or `.env` contents in the diff or the description
+- [ ] No new `eslint-disable` without a reason, no skipped tests, no relaxed lints
+- [ ] No secrets, tokens, wallet keys, or `.env` contents in the diff or the description

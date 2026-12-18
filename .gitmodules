@@ -1,4 +1,0 @@
-[submodule "vendor/sdk"]
-	path = vendor/sdk
-	url = https://github.com/tinyhumansai/sdk
-	branch = main

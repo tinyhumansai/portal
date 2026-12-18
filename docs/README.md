@@ -1,9 +1,9 @@
 # Documentation
 
-This directory holds documentation that does not belong in rustdoc: the shape
-of the system, the reasoning behind it, and the constraints a reader needs
-before touching the code. API reference lives in doc comments next to the code,
-where it cannot drift.
+This directory holds documentation that does not belong in TSDoc: the shape of
+the system, the reasoning behind it, and the constraints a reader needs before
+touching the code. API reference lives in doc comments next to the code, where
+it cannot drift.
 
 ## Layout
 
@@ -25,15 +25,14 @@ docs/
   as the template. An accepted ADR is not edited; it is superseded by a later
   one.
 
-Complex modules also carry a module-level `README.md` inside `src/<module>/`
-covering their design, public surface, and important constraints.
+Portal is one TypeScript package ([ADR 4](adr/0004-rewrite-as-a-typescript-package.md),
+which supersedes the Rust-era ADRs 2 and 3). Two specifications describe it:
 
-The behaviour every surface of Portal is built on is specified in
-[`specs/capability-catalog.md`](specs/capability-catalog.md). Two decisions
-shape it: the catalog is generated from the deployed contract rather than
-hand-written ([ADR 2](adr/0002-generate-the-capability-catalog.md)), and the MCP
-server exposes four tools rather than one per capability
-([ADR 3](adr/0003-four-mcp-tools.md)).
+- [`specs/capability-catalog.md`](specs/capability-catalog.md): the catalog
+  every catalog surface is built on, generated from the deployed contract and
+  served to MCP through four tools rather than one per capability.
+- [`specs/portal-account.md`](specs/portal-account.md): wallet sign-in, the
+  account, and x402 deposits against the hosted Portal API.
 
 ## Conventions
 

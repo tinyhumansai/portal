@@ -11,56 +11,39 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # Lint levels live in `[lints]` in Cargo.toml so local and CI runs agree;
-  # don't add a blanket RUSTFLAGS here.
-  CARGO_TERM_COLOR: always
-
 jobs:
-  rust:
-    name: Rust
+  check:
+    name: Lint, typecheck, test (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The package supports Node 20 and later; build tooling runs on 22.
+        node: [20, 22, 24]
     steps:
       - uses: actions/checkout@v7
         with:
-          # This job executes repository code (cargo build/test); don't persist
-          # the token in git config.
+          # This job executes repository code; don't persist the token in git config.
           persist-credentials: false
-          submodules: true
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
         with:
-          components: rustfmt, clippy
+          node-version: ${{ matrix.node }}
+          cache: pnpm
 
-      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Install
+        run: pnpm install --frozen-lockfile
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Lint
+        run: pnpm lint
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
-      - name: Clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
-
-      - name: Build
-        run: cargo build --all-targets --all-features
+      - name: Typecheck
+        run: pnpm typecheck
 
       - name: Test
-        run: cargo test --all-features
-
-      - name: Test default features
-        run: cargo test
-
-      - name: Require 90% line coverage in every source file
-        run: .github/scripts/check-file-coverage.sh 90 coverage.json
-
-      - name: Upload coverage report
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-json
-          path: coverage.json
-          if-no-files-found: ignore
+        run: pnpm test
 
   catalog:
     name: Capability catalog
@@ -69,7 +52,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          submodules: true
 
       - uses: actions/setup-node@v7
         with:
@@ -82,64 +64,38 @@ jobs:
       - name: Check the generated catalog is in sync
         run: node scripts/sync-catalog.mjs --check
 
-  docs:
-    name: Docs
+  pack:
+    name: Pack and smoke-test the package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          submodules: true
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: pnpm/action-setup@v6
 
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Build documentation
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc --no-deps --all-features
-
-  msrv:
-    name: Minimum supported Rust version
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          persist-credentials: false
-          submodules: true
+          node-version: 22
+          cache: pnpm
 
-      - name: Read rust-version from Cargo.toml
-        id: msrv
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Pack
+        run: pnpm pack --pack-destination "$RUNNER_TEMP"
+
+      # Install the tarball the way a user would, outside the repository, and
+      # run the installed binary.
+      - name: Install the tarball and run it
         run: |
           set -euo pipefail
-          msrv="$(cargo metadata --format-version 1 --no-deps \
-            | jq -r '.packages[0].rust_version')"
-          if [[ -z "$msrv" || "$msrv" == "null" ]]; then
-            echo "package.rust-version is not set in Cargo.toml" >&2
-            exit 1
-          fi
-          echo "version=$msrv" >> "$GITHUB_OUTPUT"
-
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.msrv.outputs.version }}
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Build with the declared MSRV
-        run: cargo build --all-targets --all-features
-
-  supply-chain:
-    name: Supply chain
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          submodules: true
-
-      - name: Check advisories, licenses, bans, and sources
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check all
+          mkdir -p "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          npm init -y >/dev/null
+          npm install "$RUNNER_TEMP"/tinyhumans-portal-*.tgz
+          npx --no-install portal --version
+          npx --no-install portal --help
+          npx --no-install portal skill | head -n 3
+          npx --no-install portal search transcribe audio --json | head -n 5
+          node --input-type=module -e 'import { Portal, catalog } from "@tinyhumans/portal"; if (catalog.size() < 100 || !new Portal().describe("search.web")) process.exit(1);'
